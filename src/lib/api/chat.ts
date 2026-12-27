@@ -1,0 +1,173 @@
+import type { Settings } from "../types";
+import { ApiError, apiErrorFromResponse, assertUsable, describeFetchError } from "./provider";
+
+export interface ChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface StreamChatOptions {
+  signal?: AbortSignal;
+  onDelta?: (text: string) => void;
+  /** 推理模型输出的思考内容（只用于展示“正在思考”状态） */
+  onReasoningDelta?: (text: string) => void;
+  timeoutMs?: number;
+}
+
+const DEFAULT_CHAT_TIMEOUT_MS = 600_000;
+
+/** 解析 OpenAI 兼容的 SSE 流，逐条回调 data 字段内容（不含 [DONE]） */
+export function createSseParser(onData: (data: string) => void) {
+  let buffer = "";
+  const handleLine = (rawLine: string) => {
+    const line = rawLine.replace(/\r$/, "");
+    if (!line.startsWith("data:")) return;
+    const data = line.slice(5).trim();
+    if (!data) return;
+    onData(data);
+  };
+  return {
+    push(chunk: string) {
+      buffer += chunk;
+      let idx: number;
+      while ((idx = buffer.indexOf("\n")) >= 0) {
+        handleLine(buffer.slice(0, idx));
+        buffer = buffer.slice(idx + 1);
+      }
+    },
+    flush() {
+      if (buffer.trim()) handleLine(buffer);
+      buffer = "";
+    },
+  };
+}
+
+function extractContent(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        const text = (part as { text?: unknown })?.text;
+        return typeof text === "string" ? text : "";
+      })
+      .join("");
+  }
+  return "";
+}
+
+/**
+ * 调用 OpenAI 兼容的 /chat/completions 接口，流式返回最终文本。
+ * 如果服务端不支持流式（返回 JSON），也能正确解析。
+ */
+export async function streamChat(
+  s: Settings,
+  messages: ChatMessage[],
+  options: StreamChatOptions = {},
+): Promise<string> {
+  const endpoints = assertUsable(s, "chat");
+  const model = s.chatModel.trim();
+  if (!model) throw new ApiError("还没有填写纪要模型，请到「设置」里填写。", { code: "NO_CHAT_MODEL" });
+
+  const controller = new AbortController();
+  const timeoutMs = options.timeoutMs ?? DEFAULT_CHAT_TIMEOUT_MS;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort();
+    else options.signal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+
+  try {
+    const res = await fetch(endpoints.chatUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${s.apiKey.trim()}`,
+        "Content-Type": "application/json",
+        Accept: "text/event-stream, application/json",
+      },
+      body: JSON.stringify({ model, messages, stream: true }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) throw await apiErrorFromResponse(res);
+
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.includes("text/event-stream") || !res.body) {
+      const json: unknown = await res.json();
+      const payload = json as {
+        choices?: { message?: { content?: unknown }; delta?: { content?: unknown } }[];
+        error?: unknown;
+      };
+      const content = extractContent(payload?.choices?.[0]?.message?.content ?? payload?.choices?.[0]?.delta?.content);
+      if (!content) {
+        if (payload?.error) throw new ApiError("模型没有返回内容，请检查模型名称或稍后重试。", { code: "EMPTY_CHAT" });
+        throw new ApiError("模型没有返回内容，请检查模型名称或稍后重试。", { code: "EMPTY_CHAT" });
+      }
+      options.onDelta?.(content);
+      return content;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let full = "";
+    let done = false;
+    const sse = createSseParser((data) => {
+      if (done) return;
+      if (data === "[DONE]") {
+        done = true;
+        return;
+      }
+      let payload: {
+        choices?: { delta?: { content?: unknown; reasoning_content?: unknown }; message?: { content?: unknown } }[];
+        error?: { message?: string; code?: string };
+      };
+      try {
+        payload = JSON.parse(data);
+      } catch {
+        return;
+      }
+      if (payload.error) {
+        throw new ApiError(`模型返回错误：${payload.error.message ?? "未知错误"}`, {
+          code: payload.error.code,
+        });
+      }
+      const delta = payload.choices?.[0]?.delta;
+      const reasoning = delta?.reasoning_content;
+      if (typeof reasoning === "string" && reasoning) options.onReasoningDelta?.(reasoning);
+      const content = extractContent(delta?.content ?? payload.choices?.[0]?.message?.content);
+      if (content) {
+        full += content;
+        options.onDelta?.(content);
+      }
+    });
+
+    while (!done) {
+      const { value, done: streamDone } = await reader.read();
+      if (streamDone) break;
+      sse.push(decoder.decode(value, { stream: true }));
+    }
+    sse.push(decoder.decode());
+    sse.flush();
+    try {
+      await reader.cancel();
+    } catch {
+      // ignore
+    }
+
+    if (!full.trim()) {
+      throw new ApiError("模型没有返回任何内容，请检查模型名称或稍后重试。", { code: "EMPTY_CHAT" });
+    }
+    return full;
+  } catch (err) {
+    if (timedOut) throw new ApiError("模型响应超时了，请稍后重试（或换一个更快的模型）。", { code: "TIMEOUT" });
+    throw describeFetchError(err, s);
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", onExternalAbort);
+  }
+}
