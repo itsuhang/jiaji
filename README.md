@@ -88,12 +88,11 @@ npm run dev                          # 终端 B：启动前端
 3. 部署后得到一个地址，例如 `https://jiaji-proxy.你的名字.workers.dev`。
 4. 在「家记 → 设置 → 接口代理地址」填入这个地址，点「测试连接」。
 
-命令行版本：
+命令行版本（项目已自带 `wrangler@3`，不需要全局安装）：
 
 ```bash
-npm i -g wrangler
-wrangler login
-wrangler deploy proxy/cloudflare-worker.js --name jiaji-proxy --compatibility-date 2026-01-01
+npx wrangler login
+npx wrangler deploy proxy/cloudflare-worker.js --name jiaji-proxy --compatibility-date 2026-01-01
 ```
 
 > 注意：`*.workers.dev` 在部分网络环境可能不稳定或无法访问。如果家人打不开，可以给 Worker 绑定一个自定义域名，或改用方案 B。
@@ -125,6 +124,26 @@ location /tp/ {
 ---
 
 ## 部署（让家人用上）
+
+### 当前已部署的实例
+
+- **前端（GitHub Pages）**：<https://itsuhang.github.io/jiaji/>（源码仓库：<https://github.com/itsuhang/jiaji>，公开仓库，不含任何 Key 或用户数据）
+- **Token Plan 代理（Cloudflare Worker）**：`https://jiaji-proxy.itsuhang-jiaji.workers.dev`（代码：`proxy/cloudflare-worker.js`）
+
+手机打开 <https://itsuhang.github.io/jiaji/> → 添加到主屏幕 → 「设置」→ 模型服务选「阿里云百炼 · Token Plan」→ 粘贴 `sk-sp-` 开头的 API Key → 「接口代理地址」填 `https://jiaji-proxy.itsuhang-jiaji.workers.dev` → 「测试连接」。家人各自在自己的手机上做同样的事即可。
+
+以后更新部署：
+
+```bash
+bash scripts/deploy-pages.sh                      # 重新构建并发布前端到 GitHub Pages
+npx wrangler deploy proxy/cloudflare-worker.js --name jiaji-proxy --compatibility-date 2026-01-01   # 更新代理
+```
+
+> 说明：
+> - 项目锁定 `wrangler@3` 作为 devDependency（兼容 Node 22.12；wrangler 4 要求 Node ≥ 22.19）。首次部署时如果账号还没有 workers.dev 子域，需要在 Cloudflare 控制台打开一次 Workers & Pages 页面或通过 API 注册。
+> - **国内网络提示**：`*.workers.dev` 与 `*.github.io` 在部分国内网络下可能被 DNS 污染或访问不稳定（实测默认代理节点把 `workers.dev` 解析到了错误 IP，切换节点后恢复正常）。如果家人手机直连打不开：给 Worker 绑定自己的域名（Cloudflare 控制台 → Workers → jiaji-proxy → Settings → Domains & Routes → Add Custom Domain），或者改用百炼按量计费 Key（不需要代理）并把静态页面换到国内访问更稳的托管。
+
+### 一般部署方式
 
 `npm run build` 会把整个应用输出到 `dist/`，是**纯静态文件**，放到任何 HTTPS 静态托管即可：
 
