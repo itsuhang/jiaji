@@ -169,4 +169,96 @@ describe("streamChat", () => {
     );
     await expect(streamChat(settings(), [{ role: "user", content: "hi" }])).rejects.toThrowError(/API Key 无效/);
   });
+
+  it("网络错误与 502 在输出正文前会自动重试，成功后返回内容", async () => {
+    const encoder = new TextEncoder();
+    let call = 0;
+    const fetchMock = vi.fn(async () => {
+      call += 1;
+      if (call === 1) throw new TypeError("Failed to fetch");
+      if (call === 2) {
+        return new Response(JSON.stringify({ error: { message: "代理暂时无法连接阿里云（网络波动），请稍后重试。" } }), {
+          status: 502,
+        });
+      }
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"重试成功"}}]}\n\n'));
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          controller.close();
+        },
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const text = await streamChat(settings(), [{ role: "user", content: "hi" }], { retryDelayMs: 1 });
+    expect(text).toBe("重试成功");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("连续 502 时重试上限为 2 次并抛出可读错误", async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ error: { message: "代理暂时无法连接阿里云（网络波动），请稍后重试。" } }), { status: 502 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      streamChat(settings(), [{ role: "user", content: "hi" }], { retryDelayMs: 1 }),
+    ).rejects.toThrowError(/502.*代理暂时无法连接阿里云/);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("401 等配置错误不重试；外部取消也不重试", async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      streamChat(settings(), [{ role: "user", content: "hi" }], { retryDelayMs: 1 }),
+    ).rejects.toThrowError(/API Key 无效/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const abortFetch = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    vi.stubGlobal("fetch", abortFetch);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      streamChat(settings(), [{ role: "user", content: "hi" }], { retryDelayMs: 1, signal: controller.signal }),
+    ).rejects.toThrow();
+    expect(abortFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("已经输出部分正文后中断不会重试（避免内容重复）", async () => {
+    let calls = 0;
+    const encoder = new TextEncoder();
+    const fetchMock = vi.fn(async () => {
+      calls += 1;
+      let firstPull = true;
+      const body = new ReadableStream({
+        async pull(controller) {
+          if (firstPull) {
+            firstPull = false;
+            controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"前半段"}}]}\n\n'));
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          controller.error(new TypeError("network lost"));
+        },
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const deltas: string[] = [];
+    await expect(
+      streamChat(settings(), [{ role: "user", content: "hi" }], {
+        retryDelayMs: 1,
+        onDelta: (d) => deltas.push(d),
+      }),
+    ).rejects.toThrow();
+    expect(calls).toBe(1);
+    expect(deltas.join("")).toBe("前半段");
+  });
 });

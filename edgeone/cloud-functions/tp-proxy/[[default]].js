@@ -56,20 +56,28 @@ export default async function onRequest(context) {
     init.body = await request.arrayBuffer();
   }
 
-  // EdgeOne 函数冷启动后的第一次外连偶尔会 fetch failed，这里对网络错误自动重试一次
+  // EdgeOne 边缘节点到阿里云的上游请求偶尔会短暂失败（冷启动或跨境网络波动），自动重试 3 次
   let upstream = null;
   let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       upstream = await fetch(target, init);
       break;
     } catch (err) {
       lastError = err;
-      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 400));
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
     }
   }
   if (!upstream) {
-    return jsonResponse(502, { error: { message: `代理转发失败：${lastError?.message || lastError}` } }, cors);
+    return jsonResponse(
+      502,
+      {
+        error: {
+          message: `代理暂时无法连接阿里云（网络波动），请稍后重试。${lastError?.message ? `（${lastError.message}）` : ""}`,
+        },
+      },
+      cors,
+    );
   }
 
   const responseHeaders = new Headers();
