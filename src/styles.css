@@ -327,6 +327,12 @@ select:focus-visible {
   word-break: break-word;
 }
 
+.notice-text a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .notice-actions {
   display: flex;
   gap: 6px;
@@ -1958,6 +1964,14 @@ select.text-input {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.confirm-box .field {
+  margin-bottom: 16px;
+}
+
+.regen-actions {
+  margin-top: 2px;
 }
 
 .confirm-inline {

@@ -5,12 +5,23 @@ import { NoteCard } from "../components/NoteCard";
 import { formatMonth } from "../lib/format";
 import { useNotes } from "../lib/hooks";
 import { setRecordIntent } from "../lib/record-intent";
+import { isLocalDevOrigin, PUBLIC_APP_URL } from "../lib/runtime-env";
 import type { Note } from "../lib/types";
+
+const LOCAL_HINT_KEY = "jiaji.hideLocalOriginHint";
 
 export function HomePage() {
   const notes = useNotes();
   const [, navigate] = useLocation();
   const [query, setQuery] = useState("");
+  const [hideLocalHint, setHideLocalHint] = useState(() => {
+    try {
+      return globalThis.localStorage?.getItem(LOCAL_HINT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const localOrigin = isLocalDevOrigin();
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -43,6 +54,32 @@ export function HomePage() {
 
   return (
     <div className="page home-page">
+      {localOrigin && !hideLocalHint && (
+        <div className="notice notice-warn" role="note">
+          <Icon name="info" size={18} />
+          <p className="notice-text">
+            你正在本机或局域网地址上使用家记：记录只保存在这个地址的浏览器里，
+            <strong>电脑关机或断开网络后无法访问</strong>。正式使用请打开{" "}
+            <a href={PUBLIC_APP_URL}>{PUBLIC_APP_URL.replace("https://", "")}</a>
+            ；迁移记录请在「设置」里导出完整备份（ZIP），再到正式地址恢复。
+          </p>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="不再提示本机地址警告"
+            onClick={() => {
+              setHideLocalHint(true);
+              try {
+                globalThis.localStorage?.setItem(LOCAL_HINT_KEY, "1");
+              } catch {
+                // ignore
+              }
+            }}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
       <header className="home-hero">
         <div className="brand">
           <img className="brand-mark" src="./icons/icon-192.png" alt="" width={44} height={44} />

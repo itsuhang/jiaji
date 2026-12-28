@@ -122,10 +122,12 @@ async function main() {
   if (chatOptions.some((t) => t.includes("wan2.7-image") || t.includes("qwen-audio-3.0-asr-flash"))) {
     throw new Error("模型下拉里混入了非对话模型");
   }
-  await page.locator("#chat-model-select").selectOption("deepseek-v4.1-flash");
-  if ((await page.locator("#chat-model-select").inputValue()) !== "deepseek-v4.1-flash") {
+  await page.locator("#chat-model-select").selectOption("deepseek-v4.1-flash-1214");
+  if ((await page.locator("#chat-model-select").inputValue()) !== "deepseek-v4.1-flash-1214") {
     throw new Error("切换纪要模型失败");
   }
+  const selectedLabel = await page.locator("#chat-model-select option:checked").innerText();
+  if (!selectedLabel.includes("推荐")) throw new Error(`推荐的模型标签不对: ${selectedLabel}`);
   await page.screenshot({ path: join(OUT, "02-settings.png"), fullPage: true });
   log(`设置页通过连接测试，模型下拉已加载套餐全部 ${chatOptions.length - 1} 个对话模型并切换成功`);
 
@@ -167,6 +169,16 @@ async function main() {
   }
   await page.screenshot({ path: join(OUT, "05-note-actions.png"), fullPage: true });
   log("可追加生成其他形式的纪要（行动项）");
+
+  // 5b. 重新生成时可填写调整方向（选填）
+  await page.locator(".doc-tab", { hasText: "通用纪要" }).click();
+  await page.locator(".paper-foot").getByRole("button", { name: /重新生成/ }).click();
+  await page.getByLabel("调整方向").fill("更简洁一些，突出待办事项");
+  await page.getByRole("button", { name: "开始重新生成" }).click();
+  await page.getByRole("button", { name: "开始重新生成" }).waitFor({ state: "detached", timeout: 5000 });
+  await page.getByText("一句话摘要").waitFor({ timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector(".stream-status") === null, null, { timeout: 20000 });
+  log("重新生成弹层：可填写调整方向（选填），确认后重新生成完成");
 
   // 6. 导出 Markdown
   await page.getByRole("button", { name: "更多操作" }).click();

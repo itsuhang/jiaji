@@ -15,7 +15,7 @@ import { deleteNote, patchNote } from "../lib/store";
 import { findTemplate, listTemplates, templateTone } from "../lib/templates";
 import type { Note, SummaryDoc } from "../lib/types";
 
-type SheetKind = null | "actions" | "templates" | "delete" | "retranscribe";
+type SheetKind = null | "actions" | "templates" | "delete" | "retranscribe" | "regenerate";
 
 function audioExt(mime?: string): string {
   if (!mime) return "webm";
@@ -61,6 +61,8 @@ export function NotePage() {
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [exporting, setExporting] = useState<null | "docx" | "pdf">(null);
+  const [regenTemplateId, setRegenTemplateId] = useState<string | null>(null);
+  const [regenSuggestion, setRegenSuggestion] = useState("");
   const titleFocusedRef = useRef(false);
 
   const noteTitle = note?.title ?? "";
@@ -185,11 +187,27 @@ export function NotePage() {
     toast(ok ? "已复制全文" : "复制失败", ok ? "success" : "error");
   };
 
-  const handleRegenerate = (templateId: string) => {
+  const openRegenerateSheet = (templateId: string) => {
+    setRegenTemplateId(templateId);
+    setRegenSuggestion("");
+    setSheet("regenerate");
+  };
+
+  const handleRegenerateConfirm = () => {
+    if (!regenTemplateId) return;
+    const templateId = regenTemplateId;
+    const suggestion = regenSuggestion.trim();
+    setSheet(null);
     setTab("summary");
     setActiveTemplateId(templateId);
-    void regenerateTemplate(note.id, templateId);
+    void regenerateTemplate(note.id, templateId, suggestion || undefined);
   };
+
+  const regenTemplateName = regenTemplateId
+    ? (note.summaries[regenTemplateId]?.templateName ??
+      findTemplate(regenTemplateId, settings.customTemplates)?.name ??
+      "纪要")
+    : "纪要";
 
   const handlePickTemplate = (templateId: string) => {
     setSheet(null);
@@ -407,7 +425,7 @@ export function NotePage() {
                       <button
                         type="button"
                         className="text-btn"
-                        onClick={() => handleRegenerate(currentDoc.templateId)}
+                        onClick={() => openRegenerateSheet(currentDoc.templateId)}
                         disabled={processing}
                       >
                         <Icon name="refresh" size={15} />
@@ -609,6 +627,47 @@ export function NotePage() {
           })}
         </div>
         <p className="sheet-footnote">可以在「设置」里添加自己的纪要模板。</p>
+      </Sheet>
+
+      {/* ---------- 重新生成：可选的调整方向 ---------- */}
+      <Sheet
+        open={sheet === "regenerate"}
+        title={`重新生成「${regenTemplateName}」`}
+        onClose={() => setSheet(null)}
+      >
+        <div className="confirm-box">
+          <label className="field">
+            <span className="field-label">
+              调整方向 <em>选填</em>
+            </span>
+            <textarea
+              className="text-area"
+              value={regenSuggestion}
+              onChange={(e) => setRegenSuggestion(e.target.value)}
+              placeholder="例如：更简洁一些，只保留结论和待办；或者：多保留具体细节和原话，突出和孩子的约定。"
+              rows={3}
+              maxLength={300}
+              disabled={processing}
+            />
+            <span className="field-help">
+              不填就直接按原模板重新生成；填写后会优先按你的方向调整内容（{regenSuggestion.length}/300）。
+            </span>
+          </label>
+          <div className="confirm-actions regen-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setSheet(null)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleRegenerateConfirm}
+              disabled={processing}
+            >
+              <Icon name="refresh" size={16} />
+              开始重新生成
+            </button>
+          </div>
+        </div>
       </Sheet>
 
       {/* ---------- 重新转写确认 ---------- */}

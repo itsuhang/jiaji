@@ -19,7 +19,7 @@ export const PROVIDERS: Record<ProviderKind, ProviderInfo> = {
     name: "阿里云百炼 · Token Plan",
     shortName: "Token Plan",
     keyHint: "sk-sp- 开头",
-    chatModel: "deepseek-v4.1-flash",
+    chatModel: "deepseek-v4.1-flash-1214",
     asrModel: "qwen-audio-3.0-asr-flash",
     directFromBrowser: false,
     supportsAsr: true,
@@ -51,6 +51,7 @@ export const PROVIDERS: Record<ProviderKind, ProviderInfo> = {
 
 export const CHAT_MODEL_SUGGESTIONS: Record<ProviderKind, string[]> = {
   "token-plan": [
+    "deepseek-v4.1-flash-1214",
     "deepseek-v4.1-flash",
     "qwen3.8-max",
     "qwen3.8-flash",

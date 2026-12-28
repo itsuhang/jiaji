@@ -40,7 +40,12 @@ export function buildTranscriptForPrompt(transcript: Transcript): string {
   return transcript.text;
 }
 
-export function buildSummaryMessages(template: SummaryTemplate, transcriptText: string): ChatMessage[] {
+export function buildSummaryMessages(
+  template: SummaryTemplate,
+  transcriptText: string,
+  suggestion?: string,
+): ChatMessage[] {
+  const extra = (suggestion ?? "").trim();
   const user: ChatMessage = {
     role: "user",
     content: `以下是一次会议的逐字稿（方括号内是时间戳，格式为 mm:ss）：
@@ -50,7 +55,14 @@ ${transcriptText}
 """
 
 ---
-${template.instruction}`,
+${template.instruction}${
+      extra
+        ? `
+
+用户的额外调整建议（是本次整理的优先方向，请在不违背“只依据逐字稿、不编造”的前提下尽量满足）：
+${extra}`
+        : ""
+    }`,
   };
   return [{ role: "system", content: SUMMARY_SYSTEM_PROMPT }, user];
 }
@@ -120,6 +132,8 @@ export interface GenerateSummaryOptions {
   onDelta?: (text: string) => void;
   onStage?: (stage: { kind: "map" | "final"; current: number; total: number }) => void;
   onReasoningDelta?: (text: string) => void;
+  /** 用户对本次（重新）生成的调整方向，选填 */
+  suggestion?: string;
 }
 
 const MAP_SYSTEM_PROMPT = `你是一位细致的会议纪要助手。你拿到的是长会议逐字稿的其中一部分。请提取这一部分的详细要点：
@@ -139,9 +153,11 @@ export async function generateSummary(
   const transcriptText = buildTranscriptForPrompt(transcript);
   const needsMap = transcriptText.length > LONG_TRANSCRIPT_THRESHOLD;
 
+  const extra = (options.suggestion ?? "").trim();
+
   if (!needsMap) {
     options.onStage?.({ kind: "final", current: 1, total: 1 });
-    const messages = buildSummaryMessages(template, transcriptText);
+    const messages = buildSummaryMessages(template, transcriptText, extra);
     const raw = await streamChat(s, messages, {
       signal: options.signal,
       onDelta: options.onDelta,
@@ -180,7 +196,14 @@ ${notes.join("\n\n")}
 """
 
 ---
-${template.instruction}
+${template.instruction}${
+        extra
+          ? `
+
+用户的额外调整建议（是本次整理的优先方向，请在不违背“只依据逐字稿、不编造”的前提下尽量满足）：
+${extra}`
+          : ""
+      }
 
 注意：请综合以上所有部分的要点来整理完整纪要，确保不遗漏任何一部分里的重要信息、数字、决定和待办；不要提及“分段要点”这种整理过程。`,
     },

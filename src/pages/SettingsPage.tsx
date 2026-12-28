@@ -557,7 +557,13 @@ export function SettingsPage() {
                 {chatOptions.map((m) => (
                   <option key={m} value={m}>
                     {m}
-                    {m === "deepseek-v4.1-flash" ? "（推荐 · 快）" : m === "qwen3.8-max" ? "（深度思考 · 慢）" : ""}
+                    {m === "deepseek-v4.1-flash-1214"
+                      ? "（推荐 · 最新 · 快）"
+                      : m === "deepseek-v4.1-flash"
+                        ? "（快）"
+                        : m === "qwen3.8-max"
+                          ? "（深度思考 · 慢）"
+                          : ""}
                   </option>
                 ))}
                 <option value="__custom__">自定义模型…</option>

@@ -72,6 +72,8 @@ export interface RunPipelineOptions {
   templates?: string[];
   /** 重新生成的模板（会覆盖旧内容） */
   regenerate?: string[];
+  /** 用户对本次生成（主要是重新生成）的调整方向，选填 */
+  suggestion?: string;
 }
 
 /** 允许同一时刻只跑一个任务；失败信息写入 note.error */
@@ -284,6 +286,7 @@ async function runInner(noteId: string, options: RunPipelineOptions): Promise<vo
 
     try {
       const finalText = await generateSummary(settings, template, transcript, {
+        suggestion: options.suggestion,
         onStage: (stage) => {
           const detail =
             stage.kind === "map"
@@ -376,9 +379,10 @@ export function generateTemplates(noteId: string, templateIds: string[]): Promis
   return runPipeline(noteId, { templates: templateIds });
 }
 
-/** 重新生成某个模板 */
-export function regenerateTemplate(noteId: string, templateId: string): Promise<void> {
-  return runPipeline(noteId, { regenerate: [templateId] });
+/** 重新生成某个模板；suggestion 为用户可选的调整方向 */
+export function regenerateTemplate(noteId: string, templateId: string, suggestion?: string): Promise<void> {
+  const extra = (suggestion ?? "").trim();
+  return runPipeline(noteId, { regenerate: [templateId], ...(extra ? { suggestion: extra } : {}) });
 }
 
 /** 重试失败/中断的任务 */

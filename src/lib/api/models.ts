@@ -19,6 +19,7 @@ const NON_CHAT_PATTERN =
 
 /** 推荐排序：常用的快模型排前面，其余按字母序排在后面 */
 export const CHAT_MODEL_PRIORITY = [
+  "deepseek-v4.1-flash-1214",
   "deepseek-v4.1-flash",
   "qwen3.8-max",
   "qwen3.8-flash",
@@ -31,7 +32,6 @@ export const CHAT_MODEL_PRIORITY = [
   "glm-5.2",
   "deepseek-v4-flash-0731",
   "deepseek-v4-pro-0813",
-  "deepseek-v4.1-flash-1214",
   "deepseek-v4.1-flash-1017",
   "qwen4-max",
   "auto",

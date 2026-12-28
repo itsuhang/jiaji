@@ -12,7 +12,7 @@
 
 - **录音**：手机上直接录（长录音每 4 分钟自动分段，不怕中断；支持暂停/继续；录音时尽量保持屏幕常亮）
 - **上传音频**：支持 MP3 / M4A / WAV / WebM / OGG 等常见格式，自动解码、重采样、切成 3 分钟片段依次转写
-- **多种纪要形式**：通用纪要、行动项、家庭会议、成长记录、学习笔记、聊天记录，另可自定义模板；每条记录可多选、可事后追加、可单独重新生成
+- **多种纪要形式**：通用纪要、行动项、家庭会议、成长记录、学习笔记、聊天记录，另可自定义模板；每条记录可多选、可事后追加、可单独重新生成。**重新生成时可以选填「调整方向」**（如“更简洁，只保留结论和待办”“多留具体细节和原话”），AI 会在不违背逐字稿的前提下优先按你的方向调整；不填则按原模板重新生成
 - **自动起标题**：没填标题时，根据内容生成一个简洁的中文标题（可随时手动改）
 - **历史记录**：按月份分组、全文搜索（标题 / 纪要 / 逐字稿）、音频回放（多段自动连播）、重新转写
 - **多格式导出**：单条纪要可导出 **Markdown / Word（.docx，可编辑）/ PDF（A4）**，并可导出原始录音；设置里可一键导出全部纪要（Markdown / Word）
@@ -40,6 +40,8 @@ npm run dev        # 打开终端提示的地址，默认 http://localhost:5173
 3. 停止录音/选好文件后会自动跳到详情页，依次完成：转写 → 自动标题 → 生成所选纪要（过程会实时显示，可返回列表稍后再看）。
 
 > 本地开发时，Vite 已内置 `/tp-proxy` 代理（见 `vite.config.ts`），Token Plan 的「接口代理地址」可以留空直接调试。
+>
+> ⚠️ **不要把 `npm run dev` 的地址（`localhost:5173` 或 `192.168.x.x:5173`）当成日常使用的家记**：它只在这台电脑开机且开发服务运行时可用，电脑关机、断网或离开局域网就无法访问，记录也只存在这个地址的浏览器里（首页会显示黄色提示条）。给家人长期使用请打开公网地址 **<https://www.itsuhang.cloud>**（托管在腾讯 EdgeOne，不依赖任何人的电脑）；如果已经在 localhost 上记过内容，在「设置」里导出完整备份（ZIP），再到正式地址恢复即可。
 
 ### 没有真实 Key 也想先看效果？
 
@@ -68,18 +70,18 @@ npm run dev                          # 终端 B：启动前端
 
 | 用途 | 百炼按量计费 | Token Plan |
 | --- | --- | --- |
-| 纪要 / 标题 | `qwen3.8-max` | **`deepseek-v4.1-flash`**（也可换成 `qwen3.8-max` 等） |
+| 纪要 / 标题 | `qwen3.8-max` | **`deepseek-v4.1-flash-1214`**（最新快模型，推荐；也可换成 `qwen3.8-max` 等） |
 | 转写 | `qwen-audio-3.1-asr-flash`（支持开启「区分说话人」） | `qwen-audio-3.0-asr-flash` |
 
 几点说明：
 
-- **为什么 Token Plan 默认用 `deepseek-v4.1-flash` 写纪要？** 实测同一条 16 秒录音的测试纪要：`qwen3.8-max` 默认思考模式约 29 秒，`qwen3.8-max` 关闭思考约 7 秒，而 `deepseek-v4.1-flash` 约 3–4 秒，质量可用；起标题也从 10 秒降到约 3 秒（关闭思考约 1.7 秒）。DeepSeek 是纯文本模型，**语音转写仍由 `qwen-audio-3.0-asr-flash` 完成**。
+- **为什么 Token Plan 默认用 `deepseek-v4.1-flash-1214` 写纪要？** 实测同一条 16 秒录音的测试纪要：`qwen3.8-max` 默认思考模式约 29 秒，`qwen3.8-max` 关闭思考约 7 秒，而 `deepseek-v4.1-flash` 系列约 3–4 秒，质量可用；起标题也从 10 秒降到约 3 秒。`deepseek-v4.1-flash-1214` 是该系列最新的快照版本，排在推荐位第一位（旧的 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1017` 等也在下拉列表里）。DeepSeek 是纯文本模型，**语音转写仍由 `qwen-audio-3.0-asr-flash` 完成**。
 - **Token Plan 套餐里的 Key 只能用于 Token Plan 的专用域名**，百炼按量计费的 Key 也只能用于普通百炼域名；填错时应用会提示。
 - **为什么 Token Plan 需要代理？** 阿里云 Token Plan 的接口（`token-plan.cn-beijing.maas.aliyuncs.com`）不返回 CORS 响应头，浏览器出于同源策略会拦截请求；而普通的百炼接口（`dashscope.aliyuncs.com`）允许跨域。这是服务端的限制，纯前端无法绕过。
 - **转写模型**：应用统一用 DashScope 多模态协议调用（`qwen-audio-*` 系列），每次提交一个 3 分钟以内的 16kHz 单声道 WAV 分片；`qwen3-asr-flash` 走 OpenAI 兼容协议也能用（限 5 分钟 / 10MB）。单次接口的 5 分钟限制已被自动分段规避，录音时长没有硬限制（只受手机内存和存储空间影响）。
 - **区分说话人**：仅 `qwen-audio-3.1-asr-flash` 支持；由于每 3 分钟分片独立识别，不同分片之间的“说话人 1/2”编号不连续，只适合单段内参考。
 - **长会议**：逐字稿超过约 12 万字时，会先分段提炼详细要点再汇总，避免超出上下文或遗漏细节。
-- **模型下拉自动读取套餐**：设置页在填好 Key 与代理后自动请求 `GET {base}/models`（带防抖与竞态取消）：Token Plan 实测返回 25 个模型，过滤掉图像/视频/TTS/实时语音/决策模型后为 **16 个对话模型**（`deepseek-v4.1-flash`、`qwen3.8-max`、`qwen3.8-flash`、`deepseek-v4-pro`、`qwen3.7-plus`、`glm-5.4` 等）和 **1 个转写模型**（`qwen-audio-3.0-asr-flash`）；拉取失败时回退到内置常用列表并显示原因与「重试」。
+- **模型下拉自动读取套餐**：设置页在填好 Key 与代理后自动请求 `GET {base}/models`（带防抖与竞态取消）：Token Plan 实测返回 25 个模型，过滤掉图像/视频/TTS/实时语音/决策模型后为 **16 个对话模型**（排序第一的是 `deepseek-v4.1-flash-1214`，其后是 `deepseek-v4.1-flash`、`qwen3.8-max`、`qwen3.8-flash`、`deepseek-v4-pro`、`qwen3.7-plus`、`glm-5.4` 等）和 **1 个转写模型**（`qwen-audio-3.0-asr-flash`）；拉取失败时回退到内置常用列表并显示原因与「重试」。
 
 ### Token Plan 代理（部署一次，一劳永逸）
 
@@ -149,7 +151,7 @@ npm run deploy            # = bash scripts/deploy-edgeone.sh：构建 dist/ + /t
 > 说明：
 > - 首次使用 EdgeOne CLI 需要登录一次：`npx edgeone login --site china`（浏览器里用腾讯云账号确认）。
 > - EdgeOne Makers 的**默认域名**在中国大陆网络下只有 3 小时有效的预览链接（需自定义域名才能长期访问）；**国内节点加速**需要域名完成 ICP 备案（当前未备案，跑的是海外加速区域，免备案）。
-> - `edgeone/edgeone.json` 把 Node Function 的 `maxDuration` 设为平台允许的最大值 120 秒。默认的 `deepseek-v4.1-flash` 很快，正常家庭会议远低于上限；如果手动换回 `qwen3.8-max` 生成超长纪要而超时，可以换回 `deepseek-v4.1-flash` 或 `qwen3.8-flash` 再试。
+> - `edgeone/edgeone.json` 把 Node Function 的 `maxDuration` 设为平台允许的最大值 120 秒。默认的 `deepseek-v4.1-flash-1214` 很快，正常家庭会议远低于上限；如果手动换回 `qwen3.8-max` 生成超长纪要而超时，可以换回 `deepseek-v4.1-flash-1214` 或 `qwen3.8-flash` 再试。
 > - 敏感内容只经腾讯 EdgeOne 边缘节点转发到阿里云 Token Plan，代理函数不保存、不打印请求内容。
 
 ### 备用部署（GitHub Pages + Cloudflare Worker）
@@ -228,6 +230,7 @@ npm run deploy:worker    # 更新 Cloudflare Worker
 - 顶部标题可以直接点进去改名；下方是录音播放器（多段录音自动连播，可拖动进度）。
 - 「纪要 / 逐字稿」切换；纪要区域上方的胶囊标签用来切换不同形式，「＋ 更多形式」可以追加生成其余模板（如行动项、家庭会议……）。
 - 生成中会实时流式显示内容；右上角「⋯」里可以：导出 Markdown、导出 Word 文档（.docx）、导出 PDF 文档（A4）、复制全文、导出录音、生成其他形式、重新转写、删除记录。导出 Word/PDF 期间菜单项显示「正在生成…」并禁用，避免重复生成。
+- 对纪要内容不满意时，点纪要卡片底部「重新生成」会先弹出小面板：**「调整方向（选填）」**可以写“更简洁，只保留结论和待办”“多保留具体细节和原话”等；不填直接确认就是按原模板重来。确认后该模板按新方向重新生成并覆盖旧内容。
 - 出错时顶部会出现红色提示和「重试 / 去设置」；已完成的纪要不会因为另一个模板失败而丢失，重试时只补做失败的部分。
 - 关掉页面或刷新也没关系：下次打开会自动继续未完成的任务（转写中的会重新转写该条；未完成的纪要继续生成）。
 
@@ -262,7 +265,7 @@ npm run dev        # 本地开发（含 /tp-proxy 与 /mock-ai 代理）
 npm run build      # 类型检查 + 生产构建到 dist/
 npm run preview    # 预览生产构建
 npm run icons      # 由脚本重新生成 PWA 图标
-npm test           # 62 个单元/集成测试（Vitest + fake-indexeddb + happy-dom）
+npm test           # 68 个单元/集成测试（Vitest + fake-indexeddb + happy-dom）
 npm run mock-ai    # 假模型服务，端口 8787
 
 # 端到端自测（本机需装有 Google Chrome）：

@@ -248,6 +248,27 @@ describe("处理流水线", () => {
     expect(current.summaryOrder).toEqual(["general", "actions"]);
   });
 
+  it("重新生成时可以带上用户的调整方向（选填）；不带建议时不注入该段", async () => {
+    const { calls } = installFetchMock();
+    const note = await newNote(["general"]);
+    await runPipeline(note.id);
+    const chatBefore = calls.filter((c) => c.kind === "chat").length;
+
+    await regenerateTemplate(note.id, "general", "  更简洁一些，只保留结论和待办  ");
+    expect(getNote(note.id)!.status).toBe("done");
+    const newCalls = calls.filter((c) => c.kind === "chat").slice(chatBefore);
+    expect(newCalls).toHaveLength(1);
+    const messages = newCalls[0].body.messages as { role: string; content: string }[];
+    const user = messages.find((m) => m.role === "user")!.content;
+    expect(user).toContain("用户的额外调整建议");
+    expect(user).toContain("更简洁一些，只保留结论和待办");
+
+    await regenerateTemplate(note.id, "general");
+    const lastCall = calls.filter((c) => c.kind === "chat").slice(-1)[0];
+    const lastUser = (lastCall.body.messages as { role: string; content: string }[]).find((m) => m.role === "user")!.content;
+    expect(lastUser).not.toContain("用户的额外调整建议");
+  });
+
   it("resumeUnfinishedNotes 会继续上次中断的任务", async () => {
     installFetchMock();
     const note = await newNote(["general"]);

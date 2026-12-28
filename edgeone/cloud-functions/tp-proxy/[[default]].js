@@ -56,11 +56,20 @@ export default async function onRequest(context) {
     init.body = await request.arrayBuffer();
   }
 
-  let upstream;
-  try {
-    upstream = await fetch(target, init);
-  } catch (err) {
-    return jsonResponse(502, { error: { message: `代理转发失败：${err?.message || err}` } }, cors);
+  // EdgeOne 函数冷启动后的第一次外连偶尔会 fetch failed，这里对网络错误自动重试一次
+  let upstream = null;
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      upstream = await fetch(target, init);
+      break;
+    } catch (err) {
+      lastError = err;
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  }
+  if (!upstream) {
+    return jsonResponse(502, { error: { message: `代理转发失败：${lastError?.message || lastError}` } }, cors);
   }
 
   const responseHeaders = new Headers();

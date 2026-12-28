@@ -46,8 +46,9 @@ describe("模型列表分类", () => {
     const { chat, asr } = classifyModelIds(TOKEN_PLAN_IDS);
     expect(asr).toEqual(["qwen-audio-3.0-asr-flash"]);
     expect(chat).toHaveLength(16);
-    expect(chat[0]).toBe("deepseek-v4.1-flash");
-    expect(chat[1]).toBe("qwen3.8-max");
+    expect(chat[0]).toBe("deepseek-v4.1-flash-1214");
+    expect(chat[1]).toBe("deepseek-v4.1-flash");
+    expect(chat[2]).toBe("qwen3.8-max");
 
     const excluded = [
       "wan2.7-image",
@@ -82,8 +83,8 @@ describe("模型列表分类", () => {
   });
 
   it("未知模型按字母排序并去重", () => {
-    expect(sortChatModels(["zeta", "alpha", "deepseek-v4.1-flash", "alpha"])).toEqual([
-      "deepseek-v4.1-flash",
+    expect(sortChatModels(["zeta", "alpha", "deepseek-v4.1-flash-1214", "alpha"])).toEqual([
+      "deepseek-v4.1-flash-1214",
       "alpha",
       "zeta",
     ]);
