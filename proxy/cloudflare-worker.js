@@ -47,14 +47,25 @@ export default {
     const init = { method: request.method, headers };
     if (request.method === "POST") init.body = await request.arrayBuffer();
 
-    let upstream;
-    try {
-      upstream = await fetch(target.toString(), init);
-    } catch (err) {
-      return new Response(JSON.stringify({ error: { message: `代理转发失败：${err.message}` } }), {
-        status: 502,
-        headers: { "Content-Type": "application/json", ...cors },
-      });
+    let upstream = null;
+    let lastError = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        upstream = await fetch(target.toString(), init);
+        break;
+      } catch (err) {
+        lastError = err;
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+      }
+    }
+    if (!upstream) {
+      return new Response(
+        JSON.stringify({ error: { message: `代理暂时无法连接阿里云（网络波动），请稍后重试。${lastError?.message ? `（${lastError.message}）` : ""}` } }),
+        {
+          status: 502,
+          headers: { "Content-Type": "application/json", ...cors },
+        },
+      );
     }
 
     const responseHeaders = new Headers();

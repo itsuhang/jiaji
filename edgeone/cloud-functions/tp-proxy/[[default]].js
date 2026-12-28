@@ -4,10 +4,14 @@
  * 路由：/tp-proxy/*   例如 /tp-proxy/compatible-mode/v1/chat/completions
  * 作用：把请求原样转发到阿里云百炼 Token Plan 专属域名，并补上 CORS 响应头
  *      （站点与接口同域时不需要 CORS；补上是为了 GitHub Pages 版本也能借用这个代理）。
+ * 可靠性：
+ *   1. 每次请求最多重试 5 次（指数退避 300/600/1200/2400ms，等响应头最多 15s）；
+ *   2. EdgeOne 海外节点直连阿里云失败时，自动改走备用上游（Cloudflare Worker 转发）。
  * 不保存任何数据，不记录请求内容。
  */
 
 const UPSTREAM = "https://token-plan.cn-beijing.maas.aliyuncs.com";
+const FALLBACK_ORIGIN = "https://jiaji-proxy.itsuhang-jiaji.workers.dev";
 
 function corsHeaders(request) {
   return {
@@ -26,6 +30,34 @@ function jsonResponse(status, payload, cors) {
   });
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * fetch 上游并只对“网络类错误”重试（拿到任何 HTTP 响应就算成功，不重试 4xx/5xx）。
+ * 超时只覆盖“等到响应头”这一段；拿到响应后清掉定时器，流式正文可以继续传输。
+ */
+async function fetchWithRetries(url, init, attempts, baseDelayMs) {
+  let lastError = null;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      clearTimeout(timer);
+      return res;
+    } catch (err) {
+      clearTimeout(timer);
+      lastError = err;
+      if (attempt < attempts - 1) {
+        await sleep(baseDelayMs * Math.pow(2, attempt));
+      }
+    }
+  }
+  throw lastError;
+}
+
 export default async function onRequest(context) {
   const request = context.request;
   const cors = corsHeaders(request);
@@ -40,7 +72,7 @@ export default async function onRequest(context) {
   const url = new URL(request.url);
   let path = url.pathname.replace(/^\/tp-proxy/, "");
   if (!path.startsWith("/")) path = `/${path}`;
-  const target = `${UPSTREAM}${path}${url.search}`;
+  const search = url.search;
 
   const headers = new Headers();
   const auth = request.headers.get("Authorization");
@@ -56,24 +88,30 @@ export default async function onRequest(context) {
     init.body = await request.arrayBuffer();
   }
 
-  // EdgeOne 边缘节点到阿里云的上游请求偶尔会短暂失败（冷启动或跨境网络波动），自动重试 3 次
   let upstream = null;
-  let lastError = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  let directError = null;
+  try {
+    upstream = await fetchWithRetries(`${UPSTREAM}${path}${search}`, init, 3, 300);
+  } catch (err) {
+    directError = err;
+    console.error("[tp-proxy] direct upstream failed:", err?.message || err, err?.cause?.code || err?.cause?.message || "");
+  }
+
+  if (!upstream) {
+    // 备用上游：Cloudflare Worker（海外节点互通更稳定），它再转发到阿里云
     try {
-      upstream = await fetch(target, init);
-      break;
+      upstream = await fetchWithRetries(`${FALLBACK_ORIGIN}${path}${search}`, init, 2, 500);
     } catch (err) {
-      lastError = err;
-      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+      console.error("[tp-proxy] fallback upstream failed:", err?.message || err);
     }
   }
+
   if (!upstream) {
     return jsonResponse(
       502,
       {
         error: {
-          message: `代理暂时无法连接阿里云（网络波动），请稍后重试。${lastError?.message ? `（${lastError.message}）` : ""}`,
+          message: `代理暂时无法连接阿里云（网络波动），请稍后重试。${directError?.message ? `（${directError.message}）` : ""}`,
         },
       },
       cors,
