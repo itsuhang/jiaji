@@ -66,11 +66,12 @@ npm run dev                          # 终端 B：启动前端
 
 | 用途 | 百炼按量计费 | Token Plan |
 | --- | --- | --- |
-| 纪要 / 标题 | `qwen3.8-max` | `qwen3.8-max` |
+| 纪要 / 标题 | `qwen3.8-max` | **`deepseek-v4.1-flash`**（也可换成 `qwen3.8-max` 等） |
 | 转写 | `qwen-audio-3.1-asr-flash`（支持开启「区分说话人」） | `qwen-audio-3.0-asr-flash` |
 
 几点说明：
 
+- **为什么 Token Plan 默认用 `deepseek-v4.1-flash` 写纪要？** 实测同一条 16 秒录音的测试纪要：`qwen3.8-max` 默认思考模式约 29 秒，`qwen3.8-max` 关闭思考约 7 秒，而 `deepseek-v4.1-flash` 约 3–4 秒，质量可用；起标题也从 10 秒降到约 3 秒（关闭思考约 1.7 秒）。DeepSeek 是纯文本模型，**语音转写仍由 `qwen-audio-3.0-asr-flash` 完成**。
 - **Token Plan 套餐里的 Key 只能用于 Token Plan 的专用域名**，百炼按量计费的 Key 也只能用于普通百炼域名；填错时应用会提示。
 - **为什么 Token Plan 需要代理？** 阿里云 Token Plan 的接口（`token-plan.cn-beijing.maas.aliyuncs.com`）不返回 CORS 响应头，浏览器出于同源策略会拦截请求；而普通的百炼接口（`dashscope.aliyuncs.com`）允许跨域。这是服务端的限制，纯前端无法绕过。
 - **转写模型**：应用统一用 DashScope 多模态协议调用（`qwen-audio-*` 系列），每次提交一个 3 分钟以内的 16kHz 单声道 WAV 分片；`qwen3-asr-flash` 走 OpenAI 兼容协议也能用（限 5 分钟 / 10MB）。单次接口的 5 分钟限制已被自动分段规避，录音时长没有硬限制（只受手机内存和存储空间影响）。
@@ -145,7 +146,7 @@ npm run deploy            # = bash scripts/deploy-edgeone.sh：构建 dist/ + /t
 > 说明：
 > - 首次使用 EdgeOne CLI 需要登录一次：`npx edgeone login --site china`（浏览器里用腾讯云账号确认）。
 > - EdgeOne Makers 的**默认域名**在中国大陆网络下只有 3 小时有效的预览链接（需自定义域名才能长期访问）；**国内节点加速**需要域名完成 ICP 备案（当前未备案，跑的是海外加速区域，免备案）。
-> - `edgeone/edgeone.json` 把 Node Function 的 `maxDuration` 设为平台允许的最大值 120 秒。正常的家庭会议（几十分钟内）够用；如果用 `qwen3.8-max` 思考很久导致超时，可以在设置里把纪要模型换成更快的 `qwen3.8-flash` 再试。
+> - `edgeone/edgeone.json` 把 Node Function 的 `maxDuration` 设为平台允许的最大值 120 秒。默认的 `deepseek-v4.1-flash` 很快，正常家庭会议远低于上限；如果手动换回 `qwen3.8-max` 生成超长纪要而超时，可以换回 `deepseek-v4.1-flash` 或 `qwen3.8-flash` 再试。
 > - 敏感内容只经腾讯 EdgeOne 边缘节点转发到阿里云 Token Plan，代理函数不保存、不打印请求内容。
 
 ### 备用部署（GitHub Pages + Cloudflare Worker）
