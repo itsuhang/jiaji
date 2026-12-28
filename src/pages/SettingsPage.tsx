@@ -325,14 +325,15 @@ export function SettingsPage() {
               className="text-input"
               value={settings.proxyUrl}
               onChange={(e) => updateSettings({ proxyUrl: e.target.value.trim() })}
-              placeholder="https://jiaji-proxy.你的名字.workers.dev"
+              placeholder="https://www.itsuhang.cloud/tp-proxy"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
             />
             <span className="field-help">
-              阿里云 Token Plan 接口不允许浏览器直接跨域访问，需要填一个转发代理。部署方法见项目 README
-              的「Token Plan 代理」一节。用 <code>npm run dev</code> 本地开发时会自动代理，这里可留空。
+              阿里云 Token Plan 接口不允许浏览器直接跨域访问，需要填一个转发代理。本站已内置同域代理：填{" "}
+              <code>https://www.itsuhang.cloud/tp-proxy</code> 即可；也可以用 Cloudflare Worker 或自己的代理（见
+              README）。用 <code>npm run dev</code> 本地开发时会自动代理，这里可留空。
             </span>
           </label>
         )}

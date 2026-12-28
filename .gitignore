@@ -4,3 +4,9 @@ dev-dist
 *.local
 .DS_Store
 test-results
+
+# Tencent Cloud EdgeOne
+.env
+.edgeone/*
+.tef_dist/*
+  

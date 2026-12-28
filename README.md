@@ -79,6 +79,8 @@ npm run dev                          # 终端 B：启动前端
 
 ### Token Plan 代理（部署一次，一劳永逸）
 
+> 当前站点（`www.itsuhang.cloud`）已内置**同域代理**：`/tp-proxy/*` 由 EdgeOne Node Function 转发到 Token Plan（见 `edgeone/cloud-functions/tp-proxy/[[default]].js`），设置里直接填 `https://www.itsuhang.cloud/tp-proxy` 即可，不需要下面的 Worker。以下方案适合自建或迁移到别的托管时使用。
+
 任选其一：
 
 **方案 A：Cloudflare Worker（免费，最省事）**
@@ -125,23 +127,40 @@ location /tp/ {
 
 ## 部署（让家人用上）
 
-### 当前已部署的实例
+### 当前已部署的实例（主用：腾讯云 EdgeOne Makers）
 
-- **前端（GitHub Pages）**：<https://itsuhang.github.io/jiaji/>（源码仓库：<https://github.com/itsuhang/jiaji>，公开仓库，不含任何 Key 或用户数据）
-- **Token Plan 代理（Cloudflare Worker）**：`https://jiaji-proxy.itsuhang-jiaji.workers.dev`（代码：`proxy/cloudflare-worker.js`）
+- **访问地址**：**<https://www.itsuhang.cloud>**（腾讯 EdgeOne Makers，海外加速区域，免 ICP 备案；自定义域名 `www.itsuhang.cloud`，DNS 在腾讯云 DNSPod）
+- **Token Plan 同域代理**：`https://www.itsuhang.cloud/tp-proxy`（EdgeOne Node Function，源码 `edgeone/cloud-functions/tp-proxy/[[default]].js`，与站点同域，不依赖 `workers.dev`）
+- **EdgeOne 项目**：`jiaji-site`（项目 ID `makers-rzcoh77rhgjf`），部署脚本 `scripts/deploy-edgeone.sh`
+- **源码仓库**：<https://github.com/itsuhang/jiaji>（公开，不含任何 Key 或用户数据）
 
-手机打开 <https://itsuhang.github.io/jiaji/> → 添加到主屏幕 → 「设置」→ 模型服务选「阿里云百炼 · Token Plan」→ 粘贴 `sk-sp-` 开头的 API Key → 「接口代理地址」填 `https://jiaji-proxy.itsuhang-jiaji.workers.dev` → 「测试连接」。家人各自在自己的手机上做同样的事即可。
+手机打开 <https://www.itsuhang.cloud> → 添加到主屏幕 → 「设置」→ 模型服务选「阿里云百炼 · Token Plan」→ 粘贴 `sk-sp-` 开头的 API Key → 「接口代理地址」填 `https://www.itsuhang.cloud/tp-proxy` → 「测试连接」。家人各自在自己的手机上做同样的事即可。
 
-以后更新部署：
+以后更新部署（主用）：
 
 ```bash
-bash scripts/deploy-pages.sh                      # 重新构建并发布前端到 GitHub Pages
-npx wrangler deploy proxy/cloudflare-worker.js --name jiaji-proxy --compatibility-date 2026-01-01   # 更新代理
+npm run deploy            # = bash scripts/deploy-edgeone.sh：构建 dist/ + /tp-proxy 函数，发布到 EdgeOne
 ```
 
 > 说明：
-> - 项目锁定 `wrangler@3` 作为 devDependency（兼容 Node 22.12；wrangler 4 要求 Node ≥ 22.19）。首次部署时如果账号还没有 workers.dev 子域，需要在 Cloudflare 控制台打开一次 Workers & Pages 页面或通过 API 注册。
-> - **国内网络提示**：`*.workers.dev` 与 `*.github.io` 在部分国内网络下可能被 DNS 污染或访问不稳定（实测默认代理节点把 `workers.dev` 解析到了错误 IP，切换节点后恢复正常）。如果家人手机直连打不开：给 Worker 绑定自己的域名（Cloudflare 控制台 → Workers → jiaji-proxy → Settings → Domains & Routes → Add Custom Domain），或者改用百炼按量计费 Key（不需要代理）并把静态页面换到国内访问更稳的托管。
+> - 首次使用 EdgeOne CLI 需要登录一次：`npx edgeone login --site china`（浏览器里用腾讯云账号确认）。
+> - EdgeOne Makers 的**默认域名**在中国大陆网络下只有 3 小时有效的预览链接（需自定义域名才能长期访问）；**国内节点加速**需要域名完成 ICP 备案（当前未备案，跑的是海外加速区域，免备案）。
+> - `edgeone/edgeone.json` 把 Node Function 的 `maxDuration` 设为平台允许的最大值 120 秒。正常的家庭会议（几十分钟内）够用；如果用 `qwen3.8-max` 思考很久导致超时，可以在设置里把纪要模型换成更快的 `qwen3.8-flash` 再试。
+> - 敏感内容只经腾讯 EdgeOne 边缘节点转发到阿里云 Token Plan，代理函数不保存、不打印请求内容。
+
+### 备用部署（GitHub Pages + Cloudflare Worker）
+
+- 前端（GitHub Pages）：<https://itsuhang.github.io/jiaji/>
+- Token Plan 代理（Cloudflare Worker）：`https://jiaji-proxy.itsuhang-jiaji.workers.dev`（代码：`proxy/cloudflare-worker.js`）
+
+国内网络下 `*.workers.dev` 与 `*.github.io` 可能被 DNS 污染或访问不稳定，所以只作为备用。更新命令：
+
+```bash
+npm run deploy:pages     # 重新构建并发布前端到 GitHub Pages
+npm run deploy:worker    # 更新 Cloudflare Worker
+```
+
+> `wrangler@3` 固定在 devDependencies（兼容 Node 22.12；wrangler 4 要求 Node ≥ 22.19）。
 
 ### 一般部署方式
 

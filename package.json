@@ -13,7 +13,8 @@
     "icons": "node scripts/generate-icons.mjs",
     "mock-ai": "node scripts/mock-ai.mjs",
     "e2e": "node scripts/e2e.mjs",
-    "deploy": "bash scripts/deploy-pages.sh",
+    "deploy": "bash scripts/deploy-edgeone.sh",
+    "deploy:pages": "bash scripts/deploy-pages.sh",
     "deploy:worker": "wrangler deploy proxy/cloudflare-worker.js --name jiaji-proxy --compatibility-date 2026-01-01"
   },
   "dependencies": {
@@ -30,6 +31,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "edgeone": "^1.7.15",
     "fake-indexeddb": "^6.2.9",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
