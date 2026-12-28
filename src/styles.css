@@ -2251,6 +2251,67 @@ select.text-input {
   width: 100%;
 }
 
+.model-catalog {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: -4px;
+}
+
+.model-catalog .field-help {
+  flex: 1;
+  min-width: 200px;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.model-catalog .field-help .icon {
+  margin-top: 2px;
+}
+
+.error-text {
+  color: var(--danger);
+}
+
+.warn-text {
+  color: var(--warn);
+}
+
+.backup-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: #fffefb;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.backup-head strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.backup-head .field-help {
+  margin-top: 3px;
+}
+
+.data-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.data-group-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+}
+
 .storage-row {
   display: flex;
   justify-content: space-between;

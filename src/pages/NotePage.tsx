@@ -60,6 +60,7 @@ export function NotePage() {
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [titleDraft, setTitleDraft] = useState("");
+  const [exporting, setExporting] = useState<null | "docx" | "pdf">(null);
   const titleFocusedRef = useRef(false);
 
   const noteTitle = note?.title ?? "";
@@ -140,9 +141,42 @@ export function NotePage() {
   };
 
   const handleExportMarkdown = () => {
+    if (exporting) return;
     downloadText(`${safeFileName(note.title)}.md`, noteToMarkdown(note), "text/markdown;charset=utf-8");
     setSheet(null);
     toast("已导出 Markdown 文件", "success");
+  };
+
+  const handleExportWord = async () => {
+    if (exporting) return;
+    setExporting("docx");
+    try {
+      const { buildNoteDocx } = await import("../lib/export-docx");
+      const blob = await buildNoteDocx(note);
+      downloadBlob(`${safeFileName(note.title)}.docx`, blob);
+      setSheet(null);
+      toast("已导出 Word 文档（.docx）", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "导出 Word 失败，请重试", "error");
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (exporting) return;
+    setExporting("pdf");
+    try {
+      const { buildNotePdf } = await import("../lib/export-pdf");
+      const blob = await buildNotePdf(note);
+      downloadBlob(`${safeFileName(note.title)}.pdf`, blob);
+      setSheet(null);
+      toast("已导出 PDF 文档", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "生成 PDF 失败，请重试或改用 Word 导出", "error");
+    } finally {
+      setExporting(null);
+    }
   };
 
   const handleCopyAll = async () => {
@@ -454,16 +488,34 @@ export function NotePage() {
       {/* ---------- 操作面板 ---------- */}
       <Sheet open={sheet === "actions"} title="更多操作" onClose={() => setSheet(null)}>
         <div className="action-list">
-          <button type="button" className="action-item" onClick={handleExportMarkdown}>
+          <button type="button" className="action-item" onClick={handleExportMarkdown} disabled={exporting !== null}>
             <span className="action-icon">
               <Icon name="download" size={19} />
             </span>
             <span className="action-text">
               <strong>导出 Markdown</strong>
-              <small>包含全部纪要和逐字稿</small>
+              <small>包含全部纪要和逐字稿（.md）</small>
             </span>
           </button>
-          <button type="button" className="action-item" onClick={() => void handleCopyAll()}>
+          <button type="button" className="action-item" onClick={() => void handleExportWord()} disabled={exporting !== null}>
+            <span className="action-icon">
+              <Icon name={exporting === "docx" ? "loader" : "file-text"} size={19} />
+            </span>
+            <span className="action-text">
+              <strong>{exporting === "docx" ? "正在生成 Word…" : "导出 Word 文档"}</strong>
+              <small>可用 Microsoft Word / WPS 打开编辑（.docx）</small>
+            </span>
+          </button>
+          <button type="button" className="action-item" onClick={() => void handleExportPdf()} disabled={exporting !== null}>
+            <span className="action-icon">
+              <Icon name={exporting === "pdf" ? "loader" : "file-text"} size={19} />
+            </span>
+            <span className="action-text">
+              <strong>{exporting === "pdf" ? "正在生成 PDF…" : "导出 PDF 文档"}</strong>
+              <small>A4 版式，适合打印或转发（.pdf）</small>
+            </span>
+          </button>
+          <button type="button" className="action-item" onClick={() => void handleCopyAll()} disabled={exporting !== null}>
             <span className="action-icon">
               <Icon name="copy" size={19} />
             </span>

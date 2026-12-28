@@ -110,6 +110,45 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // 模型列表（OpenAI 兼容 GET /models）
+  if (url.pathname.endsWith("/compatible-mode/v1/models") && req.method === "GET") {
+    if (!req.headers.authorization) {
+      sendJson(res, 401, { error: { message: "No API-key provided.", type: "invalid_request_error" } });
+      return;
+    }
+    const ids = [
+      "qwen3.7-max",
+      "qwen3.7-plus",
+      "qwen3.6-flash",
+      "glm-5.2",
+      "deepseek-v4-pro",
+      "wan2.7-image",
+      "qwen-audio-3.0-tts-plus",
+      "deepseek-v4-flash-0731",
+      "qwen3.8-max",
+      "qwen-audio-3.0-realtime-plus",
+      "deepseek-v4-pro-0813",
+      "qwen3.8-flash",
+      "deepseek-v4.1-flash",
+      "glm-5.3",
+      "auto",
+      "wan3.0-video",
+      "deepseek-v4.1-flash-1017",
+      "qwen-image-3.0-pro",
+      "qwen-audio-3.0-asr-flash",
+      "qwen4-max",
+      "decision-model",
+      "glm-5.4",
+      "happywan",
+      "deepseek-v4.1-flash-1214",
+    ];
+    sendJson(res, 200, {
+      object: "list",
+      data: ids.map((id) => ({ id, object: "model", created: 0, owned_by: "system" })),
+    });
+    return;
+  }
+
   // ASR（DashScope 多模态协议）
   if (url.pathname.endsWith("/services/aigc/multimodal-generation/generation")) {
     const raw = await readBody(req);

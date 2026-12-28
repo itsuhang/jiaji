@@ -7,8 +7,9 @@
  * 然后运行：
  *   node scripts/e2e.mjs
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { unzipSync } from "fflate";
 import { chromium } from "playwright-core";
 
 const BASE = process.env.E2E_BASE_URL || "http://localhost:5173/";
@@ -95,16 +96,38 @@ async function main() {
   await page.screenshot({ path: join(OUT, "01-home-empty.png") });
   log("首页空状态渲染正常");
 
-  // 2. 设置：选择百炼按量计费 + 假代理 + 测试连接
-  await page.getByRole("button", { name: "设置" }).click();
+  // 1b. 真实浏览器中验证 Markdown 消毒与中文加粗
+  const sanitized = await page.evaluate(async () => {
+    const mod = await import("/src/lib/markdown.ts");
+    return mod.renderMarkdown('## 测试\n<img src=x onerror=alert(1)>正文 **"粗体"**');
+  });
+  if (sanitized.includes("onerror") || !sanitized.includes("<strong>")) {
+    throw new Error(`Markdown 消毒/加粗异常: ${sanitized}`);
+  }
+  log("真实浏览器中 Markdown 渲染与消毒正常（过滤 onerror，中文引号加粗生效）");
+
+  // 2. 设置：选择百炼按量计费 + 假代理 + 测试连接 + 读取套餐模型列表
+  await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByText("模型服务").first().waitFor();
   await page.getByRole("radio", { name: /百炼 · 按量计费/ }).click();
   await page.getByPlaceholder("粘贴 API Key").fill("sk-test-mock");
   await page.getByPlaceholder("留空则直连 dashscope.aliyuncs.com").fill("/mock-ai");
   await page.getByRole("button", { name: "测试连接" }).click();
   await page.getByText(/连接成功/).waitFor({ timeout: 15000 });
+  await page.getByText(/已读取套餐支持的 16 个对话模型、1 个转写模型/).waitFor({ timeout: 15000 });
+  const chatOptions = await page.locator("#chat-model-select option").allTextContents();
+  if (!chatOptions.some((t) => t.includes("deepseek-v4.1-flash"))) {
+    throw new Error("模型下拉里缺少 deepseek-v4.1-flash");
+  }
+  if (chatOptions.some((t) => t.includes("wan2.7-image") || t.includes("qwen-audio-3.0-asr-flash"))) {
+    throw new Error("模型下拉里混入了非对话模型");
+  }
+  await page.locator("#chat-model-select").selectOption("deepseek-v4.1-flash");
+  if ((await page.locator("#chat-model-select").inputValue()) !== "deepseek-v4.1-flash") {
+    throw new Error("切换纪要模型失败");
+  }
   await page.screenshot({ path: join(OUT, "02-settings.png"), fullPage: true });
-  log("设置页保存配置并通过连接测试");
+  log(`设置页通过连接测试，模型下拉已加载套餐全部 ${chatOptions.length - 1} 个对话模型并切换成功`);
 
   // 3. 首页「上传录音」入口 → 上传音频 → 自动生成标题和纪要
   await page.getByRole("button", { name: "纪要", exact: true }).click();
@@ -155,6 +178,27 @@ async function main() {
   await download.saveAs(mdPath);
   log(`导出 Markdown 成功：${download.suggestedFilename()}`);
 
+  // 6b. 导出 Word 与 PDF
+  const exportCases = [
+    { label: /导出 Word 文档/, ext: ".docx", magic: "PK", minSize: 1500 },
+    { label: /导出 PDF 文档/, ext: ".pdf", magic: "%PDF", minSize: 3000 },
+  ];
+  for (const item of exportCases) {
+    await page.getByRole("button", { name: "更多操作" }).click();
+    const [dl] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60000 }),
+      page.getByRole("button", { name: item.label }).click(),
+    ]);
+    const file = join(OUT, `exported${item.ext}`);
+    await dl.saveAs(file);
+    const bytes = readFileSync(file);
+    if (bytes.length < item.minSize || !bytes.subarray(0, item.magic.length).toString("latin1").includes(item.magic)) {
+      throw new Error(`导出 ${item.ext} 异常：${bytes.length} 字节（${dl.suggestedFilename()}）`);
+    }
+    log(`导出 ${item.ext} 成功：${dl.suggestedFilename()}（${bytes.length} 字节）`);
+    await page.waitForTimeout(400);
+  }
+
   // 7. 录音流程（Chrome 假麦克风）
   await page.goto(BASE + "#/record", { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "开始录音" }).click();
@@ -182,9 +226,41 @@ async function main() {
   await page.locator(".note-card").first().waitFor({ timeout: 5000 });
   log("首页列表、搜索过滤正常");
 
-  // 10. 删除一条记录（确认弹层）
+  // 10. 设置页：完整备份（含录音）→ 清空 → 恢复
   await page.goto(BASE + "#/settings", { waitUntil: "networkidle" });
+  await page.getByText("完整备份（含录音）").waitFor({ timeout: 8000 });
   await page.screenshot({ path: join(OUT, "09-settings-full.png"), fullPage: true });
+
+  const [zipDownload] = await Promise.all([
+    page.waitForEvent("download", { timeout: 30000 }),
+    page.getByRole("button", { name: /导出完整备份（ZIP）/ }).click(),
+  ]);
+  const zipPath = join(OUT, "full-backup.zip");
+  await zipDownload.saveAs(zipPath);
+  const zipFiles = Object.keys(unzipSync(new Uint8Array(readFileSync(zipPath))));
+  if (!zipFiles.includes("jiaji-backup.json") || zipFiles.filter((f) => f.startsWith("audio/")).length < 2) {
+    throw new Error(`完整备份 ZIP 内容不完整: ${zipFiles.join(", ")}`);
+  }
+  await page.getByText(/上次完整备份：/).waitFor({ timeout: 5000 });
+  log(`导出完整备份成功（ZIP 内含 backup.json 与 ${zipFiles.filter((f) => f.startsWith("audio/")).length} 个录音分片）`);
+
+  await page.getByRole("button", { name: /清空全部本地数据/ }).click();
+  await page.getByRole("button", { name: "确认清空" }).click();
+  await page.getByText("已清空全部本地数据").waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "纪要", exact: true }).click();
+  await page.getByText("还没有纪要").waitFor({ timeout: 5000 });
+
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.locator('input[type="file"][aria-label="选择完整备份 ZIP 文件"]').setInputFiles(zipPath);
+  await page.getByText(/已从完整备份恢复 2 篇纪要/).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "纪要", exact: true }).click();
+  await page.locator(".note-card").first().waitFor({ timeout: 8000 });
+  const restoredCount = await page.locator(".note-card").count();
+  if (restoredCount !== 2) throw new Error(`恢复后应有 2 条纪要，实际 ${restoredCount}`);
+  await page.locator(".note-card").first().click();
+  await page.locator(".audio-player").waitFor({ timeout: 8000 });
+  await page.locator(".title-input").waitFor({ timeout: 8000 });
+  log("清空后从完整备份 ZIP 恢复成功：2 篇纪要、逐字稿与录音播放器都恢复了");
 
   await browser.close();
 
